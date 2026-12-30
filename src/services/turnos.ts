@@ -135,8 +135,9 @@ export async function horariosDelDia(db: Db, params: { especialidadId: number; t
 
 /**
  * RF-03 / RF-04 — Reserva. Recalcula los horarios en el servidor (no confía en lo que
- * mandó el navegador) y bloquea al profesional dentro de la transacción para que dos
- * personas no puedan tomar el mismo horario a la vez (RN-04).
+ * mandó el navegador). Dentro de la transacción bloquea el email, para que reservas
+ * simultáneas no superen el máximo de turnos pendientes (RN-07), y al profesional, para
+ * que dos personas no puedan tomar el mismo horario a la vez (RN-04). Ver ADR-002.
  */
 export async function reservar(db: Db, datos: DatosReserva, ahora: Date = new Date()) {
   const inicio = new Date(datos.inicio);
@@ -149,17 +150,20 @@ export async function reservar(db: Db, datos: DatosReserva, ahora: Date = new Da
   }
 
   const email = datos.email.toLowerCase();
-  const [{ activos }] = await db
-    .select({ activos: sql<number>`count(*)::int` })
-    .from(turnos)
-    .where(and(eq(turnos.pacienteEmail, email), eq(turnos.estado, "RESERVADO"), gte(turnos.inicio, ahora)));
-  if (activos >= MAX_TURNOS_FUTUROS) {
-    throw new ErrorDeNegocio(`Ya tenés ${MAX_TURNOS_FUTUROS} turnos pendientes. Cancelá uno para reservar otro.`);
-  }
-
   const token = randomBytes(18).toString("base64url");
 
   const turno = await db.transaction(async (tx) => {
+    // RN-07: serializa las reservas de este email, aunque sean con profesionales distintos.
+    // Se toma siempre antes que el bloqueo del profesional: un orden único evita interbloqueos.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${email}, 0))`);
+    const [{ activos }] = await tx
+      .select({ activos: sql<number>`count(*)::int` })
+      .from(turnos)
+      .where(and(eq(turnos.pacienteEmail, email), eq(turnos.estado, "RESERVADO"), gte(turnos.inicio, ahora)));
+    if (activos >= MAX_TURNOS_FUTUROS) {
+      throw new ErrorDeNegocio(`Ya tenés ${MAX_TURNOS_FUTUROS} turnos pendientes. Cancelá uno para reservar otro.`);
+    }
+
     // RN-04: serializa las reservas de este profesional.
     await tx.execute(sql`select id from profesionales where id = ${profesional.id} for update`);
 

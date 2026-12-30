@@ -15,6 +15,7 @@ Cada test cita en su nombre el ID que verifica: buscar un ID en el repositorio m
 | OBJ-03 | RF-09 | — | — | — | Alarma de 24 h en el `.ics` como mitigación | ⬜ pendiente |
 | OBJ-04 | RF-10 | RN-02 | — | — | Franjas por semilla (`db/seed.ts`) | ⬜ pendiente |
 | OBJ-02 | — | RN-04 | HU-03 | `reservas › si dos personas reservan el mismo horario a la vez…` | `reservar`: `select … for update` del profesional ([ADR-002](decisiones/ADR-002-reservas-concurrentes.md)) | ✅ |
+| OBJ-02 | — | RN-07 | HU-03 | `reservas › RN-07 — limita…` · `reservas › RN-07 — el límite se respeta aunque reserve a la vez…` | `reservar`: bloqueo por email y conteo en la transacción ([ADR-002](decisiones/ADR-002-reservas-concurrentes.md)) | ✅ |
 | — | RNF-05 | — | — | `reservas › RF-05 / RN-05 › rechaza un token inválido` | `hashToken` · comprobante exige token | ✅ |
 
 **Cobertura v0.1:** 8 de 10 requisitos funcionales implementados, todos con tests que citan su ID. RF-09 y RF-10 están documentados como próximos pasos.

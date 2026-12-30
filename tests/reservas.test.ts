@@ -17,7 +17,7 @@ import {
 const ahora = fechaHora("2026-12-01", "07:00");
 let db: Db;
 let kine: { id: number; primera: number; control: number; martina: number; tomas: number };
-let nutri: { id: number; julieta: number };
+let nutri: { id: number; primera: number; julieta: number };
 
 beforeEach(async () => {
   db = await crearDbEnMemoria();
@@ -31,7 +31,11 @@ beforeEach(async () => {
     martina: k.profesionales.find((p) => p.nombre === "Martina Ferro")!.id,
     tomas: k.profesionales.find((p) => p.nombre === "Tomás Rivas")!.id,
   };
-  nutri = { id: n.id, julieta: n.profesionales[0].id };
+  nutri = {
+    id: n.id,
+    primera: n.servicios.find((s) => s.tipo === "PRIMERA")!.id,
+    julieta: n.profesionales[0].id,
+  };
 });
 
 const datos = (extra: Partial<Parameters<typeof reservar>[1]> = {}) => ({
@@ -105,6 +109,17 @@ describe("RF-03 / RF-04 / RN-04 — reserva", () => {
     await reservar(db, datos(), ahora);
     await reservar(db, datos({ inicio: "2026-12-07T10:00:00-03:00" }), ahora);
     await expect(reservar(db, datos({ inicio: "2026-12-09T08:00:00-03:00" }), ahora)).rejects.toThrow("2 turnos pendientes");
+  });
+
+  it("RN-07 — el límite se respeta aunque reserve a la vez con profesionales distintos", async () => {
+    await reservar(db, datos(), ahora);
+    const resultados = await Promise.allSettled([
+      reservar(db, datos({ inicio: "2026-12-07T10:00:00-03:00" }), ahora),
+      reservar(db, datos({ profesionalId: nutri.julieta, servicioId: nutri.primera, inicio: "2026-12-07T15:00:00-03:00" }), ahora),
+    ]);
+    expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const [rechazo] = resultados.filter((r) => r.status === "rejected");
+    expect(rechazo.reason.message).toContain("2 turnos pendientes");
   });
 });
 
